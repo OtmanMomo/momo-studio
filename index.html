@@ -68,7 +68,7 @@ progress{width:100%;height:6px}
 <main>
   <aside id="left">
     <div class="tabs" id="tabs">
-      <button data-t="media" class="on">🎞 الوسائط</button><button data-t="text">✍ نص</button><button data-t="voice">🎙 صوت AI</button><button data-t="cap">💬 ترجمة</button>
+      <button data-t="media" class="on">🎞 الوسائط</button><button data-t="text">✍ نص</button><button data-t="voice">🎙 صوت AI</button><button data-t="cap">💬 ترجمة</button><button data-t="ai">✨ AI مشاهد</button><button data-t="mus">🎵 موسيقى</button>
     </div>
     <div class="tabpane on" id="p-media">
       <div class="drop" id="drop">اسحب فيديو/صورة/صوت هنا ولا اضغط للاختيار<input type="file" id="file" multiple accept="video/*,image/*,audio/*" hidden></div>
@@ -95,6 +95,25 @@ progress{width:100%;height:6px}
       <button class="pri" style="width:100%;margin-top:8px" id="addCap">💬 ولّد الترجمة من الصوت</button>
       <small>Whisper من OpenAI يخدم فالمتصفح (مجاني). الترجمة كتبان بأنيميشن، وتقدر تعدلها.</small>
       <div class="card" style="margin-top:8px"><label style="margin:0">لون الترجمة</label><input type="color" id="capColor" value="#ffe66d"><label>الحجم</label><input type="number" id="capSize" value="54"><label>الموضع (من الأسفل %)</label><input type="number" id="capY" value="18"></div>
+    </div>
+
+    <div class="tabpane" id="p-ai">
+      <label>وصف المشاهد (سطر = مشهد، كل سطر كيتولد ليه صورة)</label><textarea id="aiPrompt" style="min-height:110px" placeholder="مثال:&#10;sunrise over golden desert dunes&#10;a calm river in green mountains&#10;stars over a quiet mosque"></textarea>
+      <label>الستايل</label><select id="aiStyle"><option value="cinematic, ultra detailed, dramatic lighting, 4k">سينمائي</option><option value="photorealistic, natural light, high detail">واقعي</option><option value="anime style, vibrant colors, detailed background">أنمي</option><option value="3D render, pixar style, soft lighting">3D</option><option value="digital painting, concept art, epic">رسم رقمي</option><option value="">بلا ستايل</option></select>
+      <label>مدة كل مشهد (ثانية)</label><input type="number" id="aiDur" value="4" min="1" max="30">
+      <button class="pri" style="width:100%;margin-top:8px" id="aiGo">✨ ولّد المشاهد</button>
+      <small>كيستعمل Pollinations.ai (مجاني، بلا حساب). الحد المجاني: صورة كل 45 ثانية تقريبا لكل جهاز، التطبيق كيتسنى تلقائيا. كل صورة كتولي مشهد بحركة زوم ناعمة.</small>
+    </div>
+    <div class="tabpane" id="p-mus">
+      <label>المزاج</label><select id="musMood"><option value="calm">هادئ</option><option value="epic">ملحمي</option><option value="dark">غامض</option><option value="bright">مشرق</option></select>
+      <label>المدة (ثانية)</label><input type="number" id="musDur" value="30" min="5" max="180">
+      <button class="pri" style="width:100%;margin-top:8px" id="musGo">🎵 موسيقى خلفية سريعة</button>
+      <small>كتتولد فجهازك فثواني (آلات مركبة، بلا حقوق).</small>
+      <hr style="border-color:var(--b);margin:12px 0">
+      <label>وصف موسيقى AI (إنجليزي)</label><input id="mgPrompt" value="calm ambient piano, soft pads, cinematic">
+      <label>المدة (ثانية، 5 إلى 20)</label><input type="number" id="mgDur" value="10" min="5" max="20">
+      <button class="acc" style="width:100%;margin-top:8px" id="mgGo">🤖 MusicGen (تجريبي، بطيء جدا)</button>
+      <small>نموذج Meta MusicGen كيخدم فالمتصفح. أول مرة كيتحمل حوالي 400 ميغا وكياخد دقائق، ويحتاج جهاز قوي وذاكرة كافية (تجريبي، مازال ما تجربش على جهاز عادي).</small>
     </div>
   </aside>
   <section id="stage">
@@ -219,7 +238,7 @@ $('#addCap').onclick=async()=>{
 
 // ---------- rendering ----------
 function activeClip(t){return S.clips.find(c=>t>=c.start&&t<c.start+c.dur)}
-function drawCover(src,sw,sh){const W=S.w,H=S.h;const k=Math.max(W/sw,H/sh);const w=sw*k,h=sh*k;g.drawImage(src,(W-w)/2,(H-h)/2,w,h)}
+function drawCover(src,sw,sh,crop=0){const W=S.w,H=S.h;const sh2=sh*(1-crop);const k=Math.max(W/sw,H/sh2);const w=sw*k,h=sh2*k;g.drawImage(src,0,0,sw,sh2,(W-w)/2,(H-h)/2,w,h)}
 function wrap(text,maxW){const words=text.split(/\s+/);const lines=[];let cur='';for(const w of words){const x=cur?cur+' '+w:w;if(g.measureText(x).width>maxW&&cur){lines.push(cur);cur=w}else cur=x}if(cur)lines.push(cur);return lines}
 const ease=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3);
 function drawText(text,cx,cy,size,color,p,stroke){
@@ -240,7 +259,7 @@ function render(t){
     const z=1+0.06*(lt/c.dur);g.translate(S.w/2,S.h/2);g.scale(z,z);g.translate(-S.w/2,-S.h/2);
     g.globalAlpha=Math.max(0,Math.min(1,lt/0.25,(c.dur-lt)/0.25));
     if(c.kind==='video'){const v=c.el;if(v.readyState>=2)drawCover(v,v.videoWidth,v.videoHeight)}
-    else if(c.img)drawCover(c.img,c.img.naturalWidth,c.img.naturalHeight);
+    else if(c.img)drawCover(c.img,c.img.naturalWidth,c.img.naturalHeight,c.src&&c.src.ai?0.07:0);
     g.restore();
   }
   for(const x of S.texts)if(t>=x.start&&t<x.start+x.dur){const p=(t-x.start)/0.45;drawText(x.text,S.w/2,S.h*x.y/100,x.size,x.color,p)}
@@ -350,6 +369,94 @@ $('#btnExport').onclick=async()=>{
 };
 function finishExport(){exporting=false;setTimeout(()=>rec.stop(),400)}
 
+
+// ---------- AI scenes (Pollinations) ----------
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function fetchImage(prompt,w,h,seed){
+  const url=`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&nologo=true&seed=${seed}`;
+  for(let tries=0;tries<6;tries++){
+    const r=await fetch(url);
+    if(r.ok&&(r.headers.get('content-type')||'').startsWith('image'))return await r.blob();
+    let wait=46;
+    if(r.status===402||r.status===429){try{const j=await r.json();const m=/(\d+)\s*s/.exec(j.error?.message||'');if(m)wait=+m[1]+2}catch{}}
+    else if(tries>=2)throw new Error('Pollinations غير متاح الآن (HTTP '+r.status+')');
+    for(let i=wait;i>0;i--){status(`<b>✨ الحد المجاني</b><br><small>كنتسنى ${i} ثانية قبل الصورة الجاية...</small>`);await sleep(1000)}
+  }
+  throw new Error('فشل توليد الصورة بعد عدة محاولات');
+}
+$('#aiGo').onclick=async()=>{
+  const lines=$('#aiPrompt').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length)return;
+  const style=$('#aiStyle').value,dur=+$('#aiDur').value||4;
+  const k=Math.min(1,1024/Math.max(S.w,S.h));const w=Math.round(S.w*k/16)*16,h=Math.round(S.h*k/16)*16;
+  const btn=$('#aiGo');btn.disabled=true;ctx();
+  try{
+    for(let i=0;i<lines.length;i++){
+      status(`<b>✨ كنولّد المشهد ${i+1} من ${lines.length}</b><br><small>${lines[i].slice(0,60)}</small>`);
+      const blob=await fetchImage(lines[i]+(style?', '+style:''),w,h,Math.floor(Math.random()*1e6));
+      const url=URL.createObjectURL(blob);
+      const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('صورة غير صالحة'));im.src=url});
+      const m={id:nid(),name:'✨ '+lines[i].slice(0,28),file:blob,url,kind:'image',dur,img,ai:true};lib.push(m);renderLib();placeMedia(m);
+    }
+    status('✅ المشاهد واجدة');setTimeout(()=>status(null),2500);
+  }catch(e){console.error(e);status('❌ '+e.message)}
+  btn.disabled=false;
+};
+
+// ---------- music ----------
+function addMusic(buf,name){const a={id:nid(),name,buf,start:S.t,dur:buf.duration,in:0,vol:0.35};S.audios.push(a);S.sel=a.id;refresh()}
+async function synthMusic(mood,dur){
+  const sr=44100,oc=new OfflineAudioContext(2,Math.ceil(sr*dur),sr);
+  const P={calm:{root:220,sc:[0,2,4,7,9],prog:[[0,4,7],[5,9,12],[3,7,10],[7,11,14]],bpm:60,wave:'sine',cut:900},
+           epic:{root:196,sc:[0,2,3,5,7,8,10],prog:[[0,3,7],[8,12,15],[3,7,10],[10,14,17]],bpm:84,wave:'sawtooth',cut:1400},
+           dark:{root:164.8,sc:[0,1,3,5,7,8,10],prog:[[0,3,7],[1,5,8],[0,3,7],[10,13,17]],bpm:56,wave:'triangle',cut:700},
+           bright:{root:261.6,sc:[0,2,4,5,7,9,11],prog:[[0,4,7],[7,11,14],[9,12,16],[5,9,12]],bpm:96,wave:'triangle',cut:1800}}[mood];
+  const out=oc.createGain();out.gain.value=0.5;
+  // reverb
+  const ir=oc.createBuffer(2,sr*2.5,sr);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.5)}
+  const cv=oc.createConvolver();cv.buffer=ir;const wet=oc.createGain();wet.gain.value=0.5;cv.connect(wet);wet.connect(out);
+  const dry=oc.createGain();dry.gain.value=0.8;dry.connect(out);
+  const bus=oc.createGain();bus.connect(dry);bus.connect(cv);
+  const lp=oc.createBiquadFilter();lp.type='lowpass';lp.frequency.value=P.cut;lp.connect(bus);
+  const beat=60/P.bpm,bar=beat*4;const f=n=>P.root*Math.pow(2,n/12);
+  for(let t=0,ci=0;t<dur;t+=bar,ci++){
+    const ch=P.prog[ci%P.prog.length],len=Math.min(bar+0.8,dur-t+0.8);
+    for(const n of ch){for(const det of[-6,6]){const o=oc.createOscillator();o.type=P.wave;o.frequency.value=f(n);o.detune.value=det;const g=oc.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(0.07,t+bar*0.35);g.gain.linearRampToValueAtTime(0,t+len);o.connect(g);g.connect(lp);o.start(t);o.stop(t+len)}}
+    const b=oc.createOscillator();b.type='sine';b.frequency.value=f(ch[0]-12);const bg=oc.createGain();bg.gain.setValueAtTime(0,t);bg.gain.linearRampToValueAtTime(0.18,t+0.3);bg.gain.linearRampToValueAtTime(0,t+len);b.connect(bg);bg.connect(dry);b.start(t);b.stop(t+len);
+    // plucks
+    const steps=mood==='bright'||mood==='epic'?8:4;
+    for(let i=0;i<steps;i++){const tt=t+i*bar/steps;if(tt>=dur)break;const n=ch[(i*2+ci)%ch.length]+12*(i%3===2?1:0);const o=oc.createOscillator();o.type='triangle';o.frequency.value=f(n+12);const g=oc.createGain();g.gain.setValueAtTime(0,tt);g.gain.linearRampToValueAtTime(0.09,tt+0.01);g.gain.exponentialRampToValueAtTime(0.0005,tt+beat*1.6);o.connect(g);g.connect(bus);o.start(tt);o.stop(tt+beat*1.7)}
+  }
+  const fo=Math.min(2.5,dur/4);out.gain.setValueAtTime(0.5,Math.max(0,dur-fo));out.gain.linearRampToValueAtTime(0,dur);out.connect(oc.destination);
+  return await oc.startRendering();
+}
+$('#musGo').onclick=async()=>{const b=$('#musGo');b.disabled=true;ctx();try{status('<b>🎵 كنولّد الموسيقى...</b>');const dur=Math.min(180,Math.max(5,+$('#musDur').value||30));const buf=await synthMusic($('#musMood').value,dur);addMusic(buf,'🎵 '+$('#musMood').selectedOptions[0].textContent);status('✅ الموسيقى واجدة');setTimeout(()=>status(null),2000)}catch(e){status('❌ '+e.message)}b.disabled=false};
+let mgWorker=null;
+const MG_SRC=`
+import {AutoTokenizer,MusicgenForConditionalGeneration} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
+let tok,model;
+self.onmessage=async e=>{
+  try{
+    const {prompt,dur}=e.data;
+    if(!model){tok=await AutoTokenizer.from_pretrained('Xenova/musicgen-small');
+      model=await MusicgenForConditionalGeneration.from_pretrained('Xenova/musicgen-small',{dtype:{text_encoder:'q8',decoder_model_merged:'q8'},device:'wasm',progress_callback:p=>{if(p.status==='progress')self.postMessage({type:'load',file:p.file,progress:p.progress})}});}
+    self.postMessage({type:'gen'});
+    const av=await model.generate({...tok(prompt),max_new_tokens:Math.round(dur*50),do_sample:true,guidance_scale:3});
+    self.postMessage({type:'done',data:Float32Array.from(av.data),sr:model.config.audio_encoder.sampling_rate});
+  }catch(err){self.postMessage({type:'err',msg:String(err&&err.message||err)})}
+};`;
+$('#mgGo').onclick=()=>{
+  const b=$('#mgGo');b.disabled=true;ctx();
+  if(!mgWorker)mgWorker=new Worker(URL.createObjectURL(new Blob([MG_SRC],{type:'text/javascript'})),{type:'module'});
+  const dur=Math.min(20,Math.max(5,+$('#mgDur').value||10));
+  status('<b>🤖 تحميل MusicGen</b><br><small>كيتحمل فالخلفية، تقدر تكمل خدمتك</small>',0);
+  mgWorker.onmessage=e=>{const m=e.data;
+    if(m.type==='load')status(`<b>🤖 تحميل MusicGen</b><br><small>${m.file}</small>`,m.progress);
+    else if(m.type==='gen')status('<b>🤖 كنولّد الموسيقى بالـ AI...</b><br><small>بطيء (دقائق)، تقدر تكمل خدمتك فالتبويب</small>');
+    else if(m.type==='done'){addMusic(toBuf(m.data,m.sr),'🤖 '+$('#mgPrompt').value.slice(0,22));status('✅ موسيقى AI واجدة');setTimeout(()=>status(null),2500);b.disabled=false}
+    else if(m.type==='err'){status('❌ '+m.msg);b.disabled=false}};
+  mgWorker.onerror=e=>{status('❌ خطأ فالعامل: '+(e.message||''));b.disabled=false};
+  mgWorker.postMessage({prompt:$('#mgPrompt').value,dur});
+};
 window.__app={S,addFiles,placeMedia,lib,play,pause,draw};
 setRatio('720x1280');refresh();
 </script>
